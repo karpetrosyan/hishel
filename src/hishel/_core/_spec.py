@@ -627,26 +627,33 @@ def get_age(response: Response) -> int:
     - response_delay: Network latency
     - resident_time: Time stored in this cache
 
-    This simplified implementation calculates:
-    age = max(0, now - Date)
+    This implementation calculates:
+    age = max(apparent_age, age_value)
 
     Where:
-    - now: Current time
-    - Date: Value from the Date response header
+    - apparent_age: max(0, now - Date), the Date-derived age
+    - age_value: The received Age header value, or 0 when it is missing,
+      malformed, or negative
 
     Fallbacks:
     ---------
-    - If Date header is missing: age = 0
-    - If Date header is invalid: age = 0
-    - If Date is in the future: age = 0 (via max(0, ...))
+    - If Date header is missing: age = Age header value, or 0 if that is
+      missing too
+    - If Date header is invalid: age = Age header value, or 0 if that is
+      missing too
+    - If Date is in the future: apparent age = 0 (via max(0, ...)), so the
+      Age header value decides
+    - If Age header is missing, malformed, or negative: it is ignored
 
     Note on Accuracy:
     ----------------
-    This is a simplified calculation suitable for single-hop caches.
-    A full implementation would consider:
-    - Age header from upstream caches
-    - Request/response timing for latency correction
-    - Clock skew compensation
+    The request and response times are not recorded when a response is
+    received, so the response delay (response_time - request_time) is
+    treated as 0, and the resident time is only reflected through the
+    Date-derived apparent age. When the received Age header dominates, the
+    returned age can therefore lag the true current_age by up to the
+    response delay plus the resident time. A full implementation would
+    record both times at receipt and add them to the Age value.
 
     Examples:
     --------
@@ -674,19 +681,43 @@ def get_age(response: Response) -> int:
     # header field value MAY replace that value with the time that response
     # was received."
     #
-    # If no Date header exists, we treat the response as having age 0
-    # This is conservative - it assumes the response is brand new
+    # RFC 9111 Section 5.1: Age
+    # https://www.rfc-editor.org/rfc/rfc9111.html#section-5.1
+    #
+    # "The Age header field is used to convey an estimated age of the
+    # response message, where the value is the time in seconds since the
+    # response was generated or validated by the origin server."
+    #
+    # A received Age header reports how long the response already spent in
+    # upstream caches. It is a delta-seconds value, so anything that is not
+    # a non-negative integer carries no usable age and is ignored.
+    age_value = 0
+    raw_age = response.headers.get("age", "")
+    if raw_age:
+        try:
+            # A response carries at most one Age header. Headers joins
+            # repeated fields with ", ", so only the first value is used.
+            age_value = max(0, int(raw_age.split(",")[0].strip()))
+        except ValueError:
+            age_value = 0
+
+    # If no Date header exists, there is no apparent age, so the received
+    # Age header is the only age this response carries.
     date = parse_date(response.headers.get("date", ""))
     if date is None:
-        return 0
+        return age_value
 
     # Calculate apparent age: how long ago was the response generated?
     now = time.time()
     apparent_age = max(0, now - date)
 
-    # Return age as integer seconds
+    # RFC 9111 Section 4.2.3: corrected_initial_age is the greater of the
+    # apparent age and the corrected Age value. The response delay
+    # (response_time - request_time) is not recorded by this cache, so it is
+    # treated as 0 here, and the resident time is reflected through the
+    # Date-derived apparent age.
     # max(0, ...) ensures we never return negative age (e.g., if Date is in future)
-    return int(apparent_age)
+    return int(max(apparent_age, age_value))
 
 
 def make_conditional_request(request: Request, response: Response) -> Request:

@@ -588,6 +588,94 @@ class TestGetAge:
         # Assert
         assert age == 0  # max(0, now - future) = 0
 
+    @travel(datetime(2024, 1, 1, 0, 0, 0, tzinfo=timezone.utc), tick=False)
+    def test_age_uses_received_age_header_when_it_is_larger(self) -> None:
+        """
+        Test: A received Age header counts toward the response age.
+
+        RFC 9111 Section 4.2.3:
+        "corrected_initial_age = max(apparent_age, corrected_age_value)"
+        """
+        # Arrange
+        # Fresh Date, but the response spent 598 seconds in an upstream cache.
+        date = datetime.utcnow().strftime("%a, %d %b %Y %H:%M:%S GMT")
+        response = create_response(headers={"date": date, "age": "598"})
+
+        # Act
+        age = get_age(response)
+
+        # Assert
+        assert age == 598
+
+    @travel(datetime(2024, 1, 1, 0, 0, 0, tzinfo=timezone.utc), tick=False)
+    def test_age_uses_apparent_age_when_it_is_larger(self) -> None:
+        """
+        Test: The Date-derived age wins when it is larger than the Age header.
+
+        RFC 9111 Section 4.2.3:
+        "corrected_initial_age = max(apparent_age, corrected_age_value)"
+        """
+        # Arrange
+        # Response generated 1 hour ago, upstream cache reports only 60 seconds.
+        date = (datetime.utcnow() - timedelta(hours=1)).strftime("%a, %d %b %Y %H:%M:%S GMT")
+        response = create_response(headers={"date": date, "age": "60"})
+
+        # Act
+        age = get_age(response)
+
+        # Assert
+        # Should be exactly 3600 seconds (1 hour) since the clock is frozen
+        assert age == 3600
+
+    def test_age_is_zero_for_malformed_age_header(self) -> None:
+        """
+        Test: A malformed Age header is ignored.
+
+        A non-numeric Age value carries no usable age, so the response age
+        falls back to the Date-derived apparent age.
+        """
+        # Arrange
+        response = create_response(headers={"age": "not-a-number"})
+
+        # Act
+        age = get_age(response)
+
+        # Assert
+        assert age == 0
+
+    @travel(datetime(2024, 1, 1, 0, 0, 0, tzinfo=timezone.utc), tick=False)
+    def test_age_ignores_negative_age_header(self) -> None:
+        """
+        Test: A negative Age header is ignored.
+
+        RFC 9110 Section 5.1: Age is a non-negative integer (delta-seconds).
+        """
+        # Arrange
+        date = datetime.utcnow().strftime("%a, %d %b %Y %H:%M:%S GMT")
+        response = create_response(headers={"date": date, "age": "-5"})
+
+        # Act
+        age = get_age(response)
+
+        # Assert
+        assert age == 0
+
+    def test_age_uses_age_header_without_date_header(self) -> None:
+        """
+        Test: A received Age header is used when there is no Date header.
+
+        Without a Date there is no apparent age, so the Age header is the
+        only age the response carries.
+        """
+        # Arrange
+        response = create_response(headers={"age": "598"})
+
+        # Act
+        age = get_age(response)
+
+        # Assert
+        assert age == 598
+
 
 # =============================================================================
 # Test Suite 6: make_conditional_request

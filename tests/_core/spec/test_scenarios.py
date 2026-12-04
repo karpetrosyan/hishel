@@ -72,6 +72,27 @@ def test_age_header_reflects_stored_age(cache: CacheScenario, stored_age: int) -
     cache.get().assert_age(stored_age, stored_age + 6)
 
 
+def test_received_age_header_makes_response_stale(cache: CacheScenario) -> None:
+    """
+    RFC 9111 §4.2.3: a stored response that arrived with `Age: 598` is
+    already 598 seconds old, so with `max-age=60` it is stale on the next
+    request and must be revalidated instead of served from cache.
+    """
+    cache.get().responds(200, max_age=60, headers={"age": "598"}).assert_stored()
+
+    cache.get().assert_needs_revalidation()
+
+
+def test_received_age_header_is_reflected_in_served_age(cache: CacheScenario) -> None:
+    """
+    RFC 9111 §4: the Age header Hishel emits on a cache hit equals the
+    stored response's current_age, which includes the Age it arrived with.
+    """
+    cache.get().responds(200, max_age=3600, headers={"age": "598"}).assert_stored()
+
+    cache.get().assert_age(598, 604)
+
+
 def test_most_recent_of_multiple_fresh_entries_is_served(cache: CacheScenario) -> None:
     """
     RFC 9111 §4: "When more than one suitable response is stored, a cache
