@@ -145,6 +145,23 @@ def test_lifecycle_fresh_to_stale(cache: CacheScenario) -> None:
         cache.get().assert_needs_revalidation()
 
 
+@pytest.mark.parametrize("headers", [{}, {"date": "not a date"}])
+def test_response_without_valid_date_goes_stale(cache: CacheScenario, headers: Dict[str, str]) -> None:
+    """
+    RFC 9110 §6.6.1: a cache receiving a response without a Date "MUST record
+    the time it was received and append a corresponding Date header field",
+    and MAY do the same for an invalid one, so the response still ages.
+    """
+    with time_machine.travel("2026-08-01 12:00 +0000", tick=False) as traveller:
+        cache.get().responds(200, max_age=20, headers=headers, with_date=False).assert_stored()
+        assert cache.entry_for().response.headers["date"] == "Sat, 01 Aug 2026 12:00:00 GMT"
+        cache.get().assert_from_cache()
+
+        traveller.shift(30)
+
+        cache.get().assert_needs_revalidation()
+
+
 @pytest.mark.parametrize(
     "cache_control",
     ["max-age=0", "max-age=9", "min-fresh=51", "max-age=60, min-fresh=51", "max-age=9, min-fresh=0"],

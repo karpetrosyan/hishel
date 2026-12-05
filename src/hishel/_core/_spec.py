@@ -15,7 +15,7 @@ from typing import (
 )
 
 from hishel._core._headers import Headers, Vary, parse_cache_control
-from hishel._utils import parse_date, partition
+from hishel._utils import generate_http_date, parse_date, partition
 
 if TYPE_CHECKING:
     from hishel import Entry, Request, Response
@@ -1645,6 +1645,19 @@ class CacheMiss(State):
         # https://www.rfc-editor.org/rfc/rfc9111.html#section-3.1
         # Certain headers (Connection, hop-by-hop headers, etc.) must be excluded
         cleaned_response = exclude_unstorable_headers(response, self.shared)
+
+        # RFC 9110 Section 6.6.1: Date
+        # https://www.rfc-editor.org/rfc/rfc9110#section-6.6.1
+        # "A recipient with a clock that receives a response message without a
+        # Date header field MUST record the time it was received and append a
+        # corresponding Date header field to the message's header section if it
+        # is cached". Without it, get_age() would stay 0 and the stored response
+        # would never become stale. An invalid Date MAY be replaced the same way.
+        if parse_date(cleaned_response.headers.get("date", "")) is None:
+            cleaned_response = replace(
+                cleaned_response,
+                headers=Headers({**_header_lists(cleaned_response.headers), "date": [generate_http_date()]}),
+            )
 
         return self._invalidating_entries(
             response,
