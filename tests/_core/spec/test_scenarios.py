@@ -261,3 +261,58 @@ def test_invalidating_response_can_also_be_stored(cache: CacheScenario) -> None:
 
     exchange.assert_stored().assert_invalidated(entry)
     assert [stored.request.method for stored in cache.entries] == ["POST"]
+
+
+@pytest.mark.parametrize("with_date", [True, False])
+def test_received_age_counts_toward_staleness(cache: CacheScenario, with_date: bool) -> None:
+    """
+    RFC 9111 §4.2.3: current_age = corrected_initial_age + resident_time, and
+    the initial age includes the received Age. A response that arrives 598
+    seconds old with max-age=600 has 2 seconds of freshness left, whether its
+    Date is the time it was sent or is missing.
+    """
+    with time_machine.travel("2026-08-01 12:00 +0000", tick=False) as traveller:
+        cache.get().responds(200, max_age=600, headers={"age": "598"}, with_date=with_date).assert_stored()
+        assert cache.entry_for().response.headers["date"] == "Sat, 01 Aug 2026 11:50:02 GMT"
+        cache.get().assert_age(598, 599)
+
+        traveller.shift(1)
+        cache.get().assert_age(599, 600)
+
+        traveller.shift(2)
+        cache.get().assert_needs_revalidation()
+
+
+@pytest.mark.parametrize("age", ["60", "not-a-number", "-5", ""])
+def test_received_age_does_not_move_an_older_date(cache: CacheScenario, age: str) -> None:
+    """
+    A Date that already accounts for the received Age is kept, as is the Date
+    of a response whose Age is invalid (RFC 9111 §5.1: "a cache SHOULD ignore
+    the field").
+    """
+    with time_machine.travel("2026-08-01 12:00 +0000", tick=False):
+        cache.get().responds(200, max_age=7200, age_seconds=3600, headers={"age": age}).assert_stored()
+        assert cache.entry_for().response.headers["date"] == "Sat, 01 Aug 2026 11:00:00 GMT"
+        cache.get().assert_age(3600, 3601)
+
+
+def test_first_member_of_a_list_based_age_is_used(cache: CacheScenario) -> None:
+    """RFC 9111 §5.1: "a cache encountering a message with a list-based Age field value SHOULD use the first member"."""
+    with time_machine.travel("2026-08-01 12:00 +0000", tick=False):
+        cache.get().responds(200, max_age=600, headers={"age": "30, 500"}).assert_stored()
+        cache.get().assert_age(30, 31)
+
+
+def test_received_age_on_a_304_counts_toward_staleness(cache: CacheScenario) -> None:
+    """A 304 that comes from an upstream cache carries an Age too, and the freshened response starts from it."""
+    with time_machine.travel("2026-08-01 12:00 +0000", tick=False) as traveller:
+        cache.get().responds(200, max_age=60, etag='"v1"').assert_stored()
+        traveller.shift(100)
+
+        exchange = cache.get()
+        exchange.assert_needs_revalidation(if_none_match='"v1"')
+        exchange.responds(304, max_age=60, etag='"v1"', headers={"age": "58"}).assert_from_cache()
+        cache.get().assert_age(58, 59)
+
+        traveller.shift(3)
+        cache.get().assert_needs_revalidation()
