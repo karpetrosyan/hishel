@@ -1,3 +1,29 @@
+## What's Changed in 2.1.0
+### ⚙️ Miscellaneous Tasks
+
+* add docs workflow by @karpetrosyan
+### 🐛 Bug Fixes
+
+* count the received Age header toward a response's age by @karpetrosyan
+* fix(spec): add a Date header to stored responses that lack one by @tonycoder-hub in [#505](https://github.com/karpetrosyan/hishel/pull/505)
+* fix: honor request cache freshness directives by @6londe in [#503](https://github.com/karpetrosyan/hishel/pull/503)
+* Recover import with sqlite3 unavailable. by @aebrahim in [#501](https://github.com/karpetrosyan/hishel/pull/501)
+### 📚 Documentation
+
+* release 2.x from master and drop the mkdocs deploy script by @karpetrosyan
+### 📦 Dependencies
+
+* chore(deps): bump the python-packages group with 20 updates by @dependabot[bot] in [#504](https://github.com/karpetrosyan/hishel/pull/504)
+
+### Contributors
+* @karpetrosyan
+* @dependabot[bot]
+* @tonycoder-hub
+* @6londe
+* @aebrahim
+
+**Full Changelog**: https://github.com/karpetrosyan/hishel/compare/2.0.0...2.1.0
+
 ## What's Changed in 2.0.0
 ### ♻️ Refactoring
 
@@ -49,8 +75,8 @@
 * feat: preserve serializable httpx response extensions by @adarshx01 in [#482](https://github.com/karpetrosyan/hishel/pull/482)
 
 ### Contributors
-* @aberlioz
 * @karpetrosyan
+* @aberlioz
 * @dependabot[bot]
 * @adarshx01
 
