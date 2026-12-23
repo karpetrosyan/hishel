@@ -835,12 +835,15 @@ def make_conditional_request(request: Request, response: Response) -> Request:
         precondition_headers["If-Modified-Since"] = last_modified
 
     # Create a new request with the original headers plus precondition headers
-    # The replace() function creates a copy of the request with updated headers
+    # The replace() function creates a copy of the request with updated headers.
+    # _header_lists keeps repeated values apart: unpacking the mapping would
+    # comma-join them, which corrupts headers that are not list-based
+    # (e.g. two Cookie lines become "a=1, b=2").
     return replace(
         request,
         headers=Headers(
             {
-                **request.headers,
+                **_header_lists(request.headers),
                 **precondition_headers,
             }
         ),
