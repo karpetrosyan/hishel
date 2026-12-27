@@ -2148,4 +2148,5 @@ class NeedToBeUpdated(State):
     updating_entries: list[Entry]
 
     def next(self) -> FromCache:
-        return FromCache(entry=self.updating_entries[-1], options=self.options)
+        # updating_entries preserves IdleClient's most-recent-first order (RFC 9111 §4).
+        return FromCache(entry=self.updating_entries[0], options=self.options)

@@ -84,6 +84,47 @@ def test_most_recent_of_multiple_fresh_entries_is_served(cache: CacheScenario) -
     cache.get().assert_age(1000, 1006)
 
 
+def test_most_recent_of_multiple_revalidated_entries_is_served(cache: CacheScenario) -> None:
+    """
+    RFC 9111 §4: when a 304 freshens more than one stored response, the cache
+    MUST serve the most recent one (as determined by Date), not the oldest.
+    """
+    with time_machine.travel("2026-08-01 12:00 +0000", tick=False):
+        cache.seed(response={"max_age": 100, "age_seconds": 3000, "etag": '"v1"', "headers": {"x-version": "1"}})
+        cache.seed(response={"max_age": 100, "age_seconds": 1000, "etag": '"v1"', "headers": {"x-version": "3"}})
+        cache.seed(response={"max_age": 100, "age_seconds": 2000, "etag": '"v1"', "headers": {"x-version": "2"}})
+
+        exchange = cache.get()
+        exchange.assert_needs_revalidation(if_none_match='"v1"')
+        exchange.responds(304, etag='"v1"', max_age=7200).assert_from_cache(revalidated=True)
+
+        assert exchange.response.headers["x-version"] == "3"
+        assert all(entry.response.headers["cache-control"] == "max-age=7200" for entry in cache.entries)
+
+
+def test_304_after_prior_200_revalidation_serves_most_recent_entry(cache: CacheScenario) -> None:
+    """
+    Revalidating with a 200 leaves the previous entry in storage; a subsequent
+    304 matching both entries by Last-Modified must serve the newer one.
+    """
+    with time_machine.travel("2026-08-01 12:00 +0000", tick=False) as traveller:
+        cache.get().responds(200, max_age=10, last_modified=LAST_WEEK, headers={"x-version": "1"}).assert_stored()
+
+        traveller.shift(20)
+        exchange = cache.get()
+        exchange.assert_needs_revalidation(if_modified_since=LAST_WEEK)
+        exchange.responds(200, max_age=10, last_modified=LAST_WEEK, headers={"x-version": "2"}).assert_stored(
+            revalidated=True
+        )
+
+        traveller.shift(20)
+        exchange = cache.get()
+        exchange.assert_needs_revalidation(if_modified_since=LAST_WEEK)
+        exchange.responds(304, max_age=60, last_modified=LAST_WEEK).assert_from_cache(revalidated=True)
+
+        assert exchange.response.headers["x-version"] == "2"
+
+
 def test_missing_date_header_does_not_break_selection(cache: CacheScenario) -> None:
     """A stored response without a Date header must not break entry selection."""
     cache.seed(response={"max_age": 3600, "with_date": False})
