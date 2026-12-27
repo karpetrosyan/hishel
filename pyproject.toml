@@ -7,6 +7,8 @@ name = "hishel"
 version = "2.1.0"
 description = " Elegant HTTP Caching for Python"
 readme = "README.md"
+license = "BSD-3-Clause"
+license-files = ["LICENSE"]
 requires-python = ">=3.10"
 authors = [{ name = "Kar Petrosyan", email = "kar.petrosyanpy@gmail.com" }]
 classifiers = [
@@ -15,7 +17,6 @@ classifiers = [
     "Framework :: AsyncIO",
     "Framework :: Trio",
     "Intended Audience :: Developers",
-    "License :: OSI Approved :: BSD License",
     "Operating System :: OS Independent",
     "Programming Language :: Python :: 3",
     "Programming Language :: Python :: 3 :: Only",
