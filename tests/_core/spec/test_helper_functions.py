@@ -683,6 +683,26 @@ class TestMakeConditionalRequest:
         assert conditional.headers["authorization"] == "Bearer token"
         assert "if-none-match" in conditional.headers
 
+    def test_repeated_request_headers_stay_separate(self) -> None:
+        """
+        Test: Repeated request header values are not comma-joined.
+
+        Cookie is not a list-based header, so two Cookie lines must stay
+        two values in the validation request instead of becoming
+        "a=1, b=2" (RFC 9110 Section 5.3).
+        """
+        request = Request(
+            method="GET",
+            url="https://example.com/resource",
+            headers=Headers({"cookie": ["a=1", "b=2"]}),
+        )
+        response = create_response(headers={"etag": '"abc123"'})
+
+        conditional = make_conditional_request(request, response)
+
+        assert conditional.headers.get_list("cookie") == ["a=1", "b=2"]
+        assert conditional.headers["if-none-match"] == '"abc123"'
+
     def test_no_validators_returns_unchanged_request(self) -> None:
         """
         Test: Request is unchanged when response has no validators.
