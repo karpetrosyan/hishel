@@ -388,11 +388,6 @@ def parse_field_names(value: str) -> List[str]:
     return fields
 
 
-def has_field_names(token: str) -> bool:
-    """Check if token can have comma-separated field names."""
-    return token in ("no-cache", "private")
-
-
 def parse(value: str) -> CacheControl:
     """
     Parse a Cache-Control header value character by character.
@@ -433,7 +428,6 @@ def parse(value: str) -> CacheControl:
             continue
 
         token = value[i:j].lower()
-        token_has_fields = has_field_names(token)
 
         # Skip whitespace after token
         while j < length and value[j] in (" ", "\t"):
@@ -463,25 +457,13 @@ def parse(value: str) -> CacheControl:
                 i = k + eaten
                 handle_directive_with_value(cc, token, result)
             else:
-                # Unquoted value
+                # Unquoted value: a token, so it ends at whitespace or at the comma
+                # before the next directive. A list of field names has to be quoted.
                 z = k
-                while z < length:
-                    if token_has_fields:
-                        # For directives with field names, stop only at whitespace
-                        if value[z] in (" ", "\t"):
-                            break
-                    else:
-                        # For other directives, stop at whitespace or comma
-                        if value[z] in (" ", "\t", ","):
-                            break
+                while z < length and value[z] not in (" ", "\t", ","):
                     z += 1
 
                 result = value[k:z]
-
-                # Remove trailing comma if present
-                if result and result[-1] == ",":
-                    result = result[:-1]
-
                 i = z
                 handle_directive_with_value(cc, token, result)
         else:
