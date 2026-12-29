@@ -180,6 +180,12 @@ class TestNoCache:
         assert "Set-Cookie" in cc.no_cache
         assert "Authorization" in cc.no_cache
 
+    def test_no_cache_with_unquoted_field(self):
+        """An unquoted field name ends at the comma before the next directive."""
+        cc = parse_cache_control("no-cache=Set-Cookie,max-age=60")
+        assert cc.no_cache == ["Set-Cookie"]
+        assert cc.max_age == 60
+
 
 class TestPrivate:
     """Test private directive [RFC9111, Section 5.2.2.7]."""
@@ -207,6 +213,12 @@ class TestPrivate:
         cc = parse_cache_control('private="x-custom-header"')
         assert isinstance(cc.private, list)
         assert "X-Custom-Header" in cc.private
+
+    def test_private_with_unquoted_field(self):
+        """An unquoted field name ends at the comma before the next directive."""
+        cc = parse_cache_control("private=Set-Cookie,no-store")
+        assert cc.private == ["Set-Cookie"]
+        assert cc.no_store is True
 
 
 class TestBooleanDirectives:
