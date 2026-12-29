@@ -836,6 +836,33 @@ class TestExcludeUnstorableHeaders:
         assert filtered.headers.get_list("set-cookie") == ["a=1", "b=2"]
         assert "connection" not in filtered.headers
 
+    def test_fields_named_by_connection_are_excluded(self) -> None:
+        """
+        Test: Fields named in the Connection header are excluded.
+
+        RFC 9110 Section 7.6.1: a sender of Connection lists the field names
+        of connection-specific fields in its value, and a recipient must not
+        forward (here: store) those fields.
+        """
+        # Arrange
+        response = create_response(
+            headers={
+                "connection": "keep-alive, X-Hop-Secret",
+                "x-hop-secret": "abc",
+                "cache-control": "max-age=3600",
+                "content-type": "application/json",
+            }
+        )
+
+        # Act
+        filtered = exclude_unstorable_headers(response, is_cache_shared=True)
+
+        # Assert
+        assert "connection" not in filtered.headers
+        assert "x-hop-secret" not in filtered.headers
+        assert "cache-control" in filtered.headers
+        assert "content-type" in filtered.headers
+
 
 # =============================================================================
 # Test Suite 8: refresh_response_headers for shared cache

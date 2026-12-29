@@ -989,6 +989,17 @@ def exclude_unstorable_headers(response: Response, is_cache_shared: bool) -> Res
         ]
     )
 
+    # Fields named by Connection are connection-specific too (RFC 9110
+    # Section 7.6.1): "a recipient MUST parse the Connection header field's
+    # value before a message is forwarded and, for each connection-option in
+    # this value, remove any header field(s) from the message with the same
+    # name as the connection-option".
+    for connection_value in response.headers.get_list("connection") or []:
+        for field_name in connection_value.split(","):
+            field_name = field_name.strip().lower()
+            if field_name:
+                need_to_be_excluded.add(field_name)
+
     # Parse Cache-Control to check for no-cache and private directives
     cache_control = parse_cache_control(response.headers.get("cache-control"))
 
